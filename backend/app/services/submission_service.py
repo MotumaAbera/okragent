@@ -51,7 +51,7 @@ class SubmissionService:
                 report = await self._run_validation(db, submission)
                 submission.report = report
                 
-                # Update parsed OKR from pipeline
+                # Update parsed OKR from pipeline (parser_output is already a dict)
                 if report.parser_output:
                     submission.parsed_okr = report.parser_output
                     await db.flush()
@@ -78,7 +78,8 @@ class SubmissionService:
             if next_version == 1 and submission.parsed_okr:
                 objectives = submission.parsed_okr.get("objectives", [])
                 if objectives and len(objectives) > 0:
-                    first_obj = objectives[0].get("text", "")
+                    # Use 'raw' for human-readable title, fallback to 'normalized'
+                    first_obj = objectives[0].get("raw") or objectives[0].get("normalized", "")
                     if first_obj:
                         session.title = first_obj[:255]
         
@@ -90,31 +91,41 @@ class SubmissionService:
         submission: OKRSubmission
     ) -> ValidationReport:
         """Run the validation pipeline and store results."""
-        context_data = {
-            "managerKrs": [],
-            "orgUnit": "General",
-            "role": "Validator",
-            "mode": "validate"
-        }
         
-        # Run pipeline
-        pipeline_context = await self.pipeline.run_pipeline(
-            raw_input=submission.raw_input,
-            context_data=context_data,
-            knowledge_base_data=[]
+        # Run the pipeline - it returns a dict with status, verdict, report, and optionally intermediate
+        result = await self.pipeline.run(
+            raw_okr_text=submission.raw_input,
+            include_intermediate=True
         )
+        
+        # Handle error case
+        if result.get("status") == "error":
+            logger.error(f"Pipeline error: {result.get('error')}")
+            report = ValidationReport(
+                id=uuid.uuid4(),
+                submission_id=submission.id,
+                verdict="FAILED",
+                report_markdown=f"# Validation Error\n\n{result.get('error', 'Unknown error')}",
+                created_at=datetime.utcnow()
+            )
+            db.add(report)
+            await db.flush()
+            return report
+        
+        # Extract intermediate outputs
+        intermediate = result.get("intermediate", {})
         
         # Create report from pipeline results
         report = ValidationReport(
             id=uuid.uuid4(),
             submission_id=submission.id,
-            verdict=pipeline_context.final_verdict or "FAILED",
-            report_markdown=pipeline_context.final_report or "",
-            parser_output=pipeline_context.parser_output.model_dump() if pipeline_context.parser_output else None,
-            classifier_output=pipeline_context.classifier_output.model_dump() if pipeline_context.classifier_output else None,
-            objective_validation=pipeline_context.objective_validator_output.model_dump() if pipeline_context.objective_validator_output else None,
-            kr_validation=pipeline_context.kr_validator_output.model_dump() if pipeline_context.kr_validator_output else None,
-            relationship_validation=pipeline_context.relationship_validator_output.model_dump() if pipeline_context.relationship_validator_output else None,
+            verdict=result.get("verdict", "FAILED"),
+            report_markdown=result.get("report", ""),
+            parser_output=intermediate.get("parser"),
+            classifier_output=intermediate.get("classifier"),
+            objective_validation=intermediate.get("objective_validator"),
+            kr_validation=intermediate.get("kr_validator"),
+            relationship_validation=intermediate.get("relationship_validator"),
             created_at=datetime.utcnow()
         )
         
