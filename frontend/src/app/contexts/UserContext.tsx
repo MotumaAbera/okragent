@@ -78,11 +78,13 @@ export function UserProvider({ children }: { children: ReactNode }) {
           isNewUser: newUser
         });
         
-        // Show email prompt for new users who haven't dismissed it
+        // Show email prompt for users who haven't dismissed it and don't have email
         const dismissed = localStorage.getItem(EMAIL_PROMPT_DISMISSED_KEY);
-        if (newUser && !dismissed && !data.has_recovery_email) {
+        if (!dismissed && !data.has_recovery_email) {
           // Delay showing prompt to not interrupt initial experience
-          setTimeout(() => setShowEmailPrompt(true), 3000);
+          // Show after 3 seconds for new users, 5 seconds for returning users
+          const delay = newUser ? 3000 : 5000;
+          setTimeout(() => setShowEmailPrompt(true), delay);
         }
       }
     } catch (error) {
