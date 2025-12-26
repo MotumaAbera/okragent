@@ -623,18 +623,7 @@ const SessionPage: React.FC = () => {
                 </div>
               </div>
             ) : (
-              <pre
-                style={{
-                  whiteSpace: 'pre-wrap',
-                  fontFamily: 'inherit',
-                  fontSize: '0.95rem',
-                  color: '#374151',
-                  lineHeight: 1.7,
-                  margin: 0,
-                }}
-              >
-                {currentSubmission.raw_input}
-              </pre>
+              <MarkdownRenderer content={currentSubmission.raw_input} />
             )}
           </div>
 
@@ -805,7 +794,11 @@ const SessionPage: React.FC = () => {
                       lineHeight: 1.6,
                     }}
                   >
-                    {msg.content}
+                    {msg.role === 'user' ? (
+                      msg.content
+                    ) : (
+                      <MarkdownRenderer content={msg.content} />
+                    )}
                   </div>
                 </div>
               ))}
