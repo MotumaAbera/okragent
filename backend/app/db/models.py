@@ -14,6 +14,44 @@ class Base(DeclarativeBase):
     pass
 
 
+class User(Base):
+    """Anonymous user - identified by browser-generated UUID."""
+    __tablename__ = "users"
+    
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), 
+        primary_key=True, 
+        default=uuid.uuid4
+    )
+    email: Mapped[Optional[str]] = mapped_column(
+        String(255), 
+        nullable=True,
+        unique=True,
+        index=True
+    )  # Optional recovery email
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, 
+        nullable=False, 
+        default=datetime.utcnow
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, 
+        nullable=False, 
+        default=datetime.utcnow,
+        onupdate=datetime.utcnow
+    )
+    
+    # Relationships
+    sessions: Mapped[List["OKRSession"]] = relationship(
+        "OKRSession",
+        back_populates="user",
+        cascade="all, delete-orphan"
+    )
+    
+    def __repr__(self) -> str:
+        return f"<User(id={self.id}, email={self.email})>"
+
+
 class OKRSession(Base):
     """OKR refinement session - groups related submissions and chat."""
     __tablename__ = "okr_sessions"
@@ -22,6 +60,12 @@ class OKRSession(Base):
         UUID(as_uuid=True), 
         primary_key=True, 
         default=uuid.uuid4
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True
     )
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     status: Mapped[str] = mapped_column(
@@ -42,6 +86,10 @@ class OKRSession(Base):
     )
     
     # Relationships
+    user: Mapped["User"] = relationship(
+        "User",
+        back_populates="sessions"
+    )
     submissions: Mapped[List["OKRSubmission"]] = relationship(
         "OKRSubmission",
         back_populates="session",
@@ -55,8 +103,12 @@ class OKRSession(Base):
         order_by="ChatMessage.created_at"
     )
     
+    __table_args__ = (
+        Index("idx_sessions_user", "user_id"),
+    )
+    
     def __repr__(self) -> str:
-        return f"<OKRSession(id={self.id}, title='{self.title[:30]}...', status={self.status})>"
+        return f"<OKRSession(id={self.id}, user_id={self.user_id}, title='{self.title[:30]}...', status={self.status})>"
 
 
 class OKRSubmission(Base):

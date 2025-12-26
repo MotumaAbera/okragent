@@ -16,11 +16,13 @@ class SessionService:
     async def create_session(
         self, 
         db: AsyncSession, 
+        user_id: uuid.UUID,
         title: str
     ) -> OKRSession:
-        """Create a new OKR session."""
+        """Create a new OKR session for a user."""
         session = OKRSession(
             id=uuid.uuid4(),
+            user_id=user_id,
             title=title[:255],  # Truncate if too long
             status="active",
             created_at=datetime.utcnow(),
@@ -28,18 +30,26 @@ class SessionService:
         )
         db.add(session)
         await db.flush()
-        logger.info(f"Created session {session.id}")
+        logger.info(f"Created session {session.id} for user {user_id}")
         return session
     
     async def get_session(
         self, 
         db: AsyncSession, 
         session_id: uuid.UUID,
+        user_id: Optional[uuid.UUID] = None,
         include_submissions: bool = False,
         include_messages: bool = False
     ) -> Optional[OKRSession]:
-        """Get a session by ID with optional relationships."""
+        """Get a session by ID with optional relationships.
+        
+        If user_id is provided, ensures the session belongs to that user.
+        """
         query = select(OKRSession).where(OKRSession.id == session_id)
+        
+        # Filter by user if provided (for ownership verification)
+        if user_id is not None:
+            query = query.where(OKRSession.user_id == user_id)
         
         if include_submissions:
             query = query.options(
@@ -54,12 +64,15 @@ class SessionService:
     async def list_sessions(
         self, 
         db: AsyncSession,
+        user_id: uuid.UUID,
         limit: int = 50,
         offset: int = 0,
         status: Optional[str] = None
     ) -> List[OKRSession]:
-        """List all sessions with pagination."""
-        query = select(OKRSession).order_by(OKRSession.updated_at.desc())
+        """List all sessions for a user with pagination."""
+        query = select(OKRSession).where(
+            OKRSession.user_id == user_id
+        ).order_by(OKRSession.updated_at.desc())
         
         if status:
             query = query.where(OKRSession.status == status)
@@ -78,10 +91,11 @@ class SessionService:
         self, 
         db: AsyncSession, 
         session_id: uuid.UUID,
+        user_id: uuid.UUID,
         title: Optional[str] = None,
         status: Optional[str] = None
     ) -> Optional[OKRSession]:
-        """Update session fields."""
+        """Update session fields (only if owned by user)."""
         update_data = {"updated_at": datetime.utcnow()}
         
         if title is not None:
@@ -89,27 +103,48 @@ class SessionService:
         if status is not None:
             update_data["status"] = status
         
-        await db.execute(
+        result = await db.execute(
             update(OKRSession)
             .where(OKRSession.id == session_id)
+            .where(OKRSession.user_id == user_id)
             .values(**update_data)
         )
         
-        return await self.get_session(db, session_id)
+        if result.rowcount == 0:
+            return None
+        
+        return await self.get_session(db, session_id, user_id=user_id)
     
     async def delete_session(
         self, 
         db: AsyncSession, 
-        session_id: uuid.UUID
+        session_id: uuid.UUID,
+        user_id: uuid.UUID
     ) -> bool:
-        """Permanently delete a session and all related data."""
+        """Permanently delete a session and all related data (only if owned by user)."""
         result = await db.execute(
-            delete(OKRSession).where(OKRSession.id == session_id)
+            delete(OKRSession)
+            .where(OKRSession.id == session_id)
+            .where(OKRSession.user_id == user_id)
         )
         deleted = result.rowcount > 0
         if deleted:
-            logger.info(f"Deleted session {session_id}")
+            logger.info(f"Deleted session {session_id} for user {user_id}")
         return deleted
+    
+    async def verify_ownership(
+        self,
+        db: AsyncSession,
+        session_id: uuid.UUID,
+        user_id: uuid.UUID
+    ) -> bool:
+        """Check if a session belongs to a user."""
+        result = await db.execute(
+            select(OKRSession.id)
+            .where(OKRSession.id == session_id)
+            .where(OKRSession.user_id == user_id)
+        )
+        return result.scalar_one_or_none() is not None
     
     async def get_session_count(self, db: AsyncSession) -> int:
         """Get total number of sessions."""

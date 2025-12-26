@@ -6,6 +6,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.database import get_db
+from app.db.models import User
+from app.api.auth import get_current_user
 from app.services.session_service import session_service
 from app.services.submission_service import submission_service
 from app.utils.logger import logger
@@ -81,14 +83,16 @@ class CompareResponse(BaseModel):
 @router.post("", response_model=SessionDetailResponse)
 async def create_session(
     request: CreateSessionRequest,
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
     """Create a new OKR session and run initial validation."""
-    logger.info("[api:sessions] Creating new session")
+    logger.info(f"[api:sessions] Creating new session for user {current_user.id}")
     
     # Create session with placeholder title
     session = await session_service.create_session(
         db, 
+        user_id=current_user.id,
         title="New OKR Session"
     )
     
@@ -102,7 +106,7 @@ async def create_session(
     
     # Refresh session to get updated title
     session = await session_service.get_session(
-        db, session.id, include_submissions=True
+        db, session.id, user_id=current_user.id, include_submissions=True
     )
     
     return SessionDetailResponse(
@@ -127,11 +131,12 @@ async def list_sessions(
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
     status: Optional[str] = Query(None, pattern="^(active|completed)$"),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    """List all sessions with pagination."""
+    """List all sessions for the current user with pagination."""
     sessions = await session_service.list_sessions(
-        db, limit=limit, offset=offset, status=status
+        db, user_id=current_user.id, limit=limit, offset=offset, status=status
     )
     
     result = []
@@ -154,11 +159,12 @@ async def list_sessions(
 @router.get("/{session_id}", response_model=SessionDetailResponse)
 async def get_session(
     session_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    """Get session details with all submissions."""
+    """Get session details with all submissions (only if owned by current user)."""
     session = await session_service.get_session(
-        db, session_id, include_submissions=True
+        db, session_id, user_id=current_user.id, include_submissions=True
     )
     
     if not session:
@@ -186,11 +192,13 @@ async def get_session(
 async def update_session(
     session_id: uuid.UUID,
     request: UpdateSessionRequest,
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    """Update session title or status."""
+    """Update session title or status (only if owned by current user)."""
     session = await session_service.update_session(
         db, session_id,
+        user_id=current_user.id,
         title=request.title,
         status=request.status
     )
@@ -217,10 +225,11 @@ async def update_session(
 @router.delete("/{session_id}")
 async def delete_session(
     session_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    """Permanently delete a session and all related data."""
-    deleted = await session_service.delete_session(db, session_id)
+    """Permanently delete a session and all related data (only if owned by current user)."""
+    deleted = await session_service.delete_session(db, session_id, user_id=current_user.id)
     
     if not deleted:
         raise HTTPException(status_code=404, detail="Session not found")
@@ -234,11 +243,12 @@ async def delete_session(
 async def submit_okr(
     session_id: uuid.UUID,
     request: SubmitOKRRequest,
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    """Submit a new OKR version for validation."""
-    # Verify session exists
-    session = await session_service.get_session(db, session_id)
+    """Submit a new OKR version for validation (only if session owned by current user)."""
+    # Verify session exists and belongs to user
+    session = await session_service.get_session(db, session_id, user_id=current_user.id)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
     
@@ -265,11 +275,12 @@ async def submit_okr(
 @router.get("/{session_id}/submissions", response_model=List[SubmissionSummary])
 async def list_submissions(
     session_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    """Get all submission versions for a session."""
-    # Verify session exists
-    session = await session_service.get_session(db, session_id)
+    """Get all submission versions for a session (only if owned by current user)."""
+    # Verify session exists and belongs to user
+    session = await session_service.get_session(db, session_id, user_id=current_user.id)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
     
@@ -292,9 +303,15 @@ async def list_submissions(
 async def get_submission(
     session_id: uuid.UUID,
     version: int,
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    """Get a specific submission version with full report."""
+    """Get a specific submission version with full report (only if session owned by current user)."""
+    # Verify session belongs to user
+    session = await session_service.get_session(db, session_id, user_id=current_user.id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    
     submission = await submission_service.get_submission_by_version(
         db, session_id, version
     )
@@ -319,9 +336,15 @@ async def compare_versions(
     session_id: uuid.UUID,
     v1: int = Query(..., ge=1, description="First version to compare"),
     v2: int = Query(..., ge=1, description="Second version to compare"),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    """Compare two submission versions."""
+    """Compare two submission versions (only if session owned by current user)."""
+    # Verify session belongs to user
+    session = await session_service.get_session(db, session_id, user_id=current_user.id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    
     result = await submission_service.compare_versions(db, session_id, v1, v2)
     
     if "error" in result:

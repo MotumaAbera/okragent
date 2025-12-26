@@ -1,4 +1,5 @@
 // API service for chat functionality
+import { apiFetch, apiPost } from './apiClient';
 
 const API_BASE_URL = '/api';
 
@@ -25,11 +26,10 @@ export async function sendMessage(
   sessionId: string, 
   message: string
 ): Promise<SendMessageResponse> {
-  const response = await fetch(`${API_BASE_URL}/sessions/${sessionId}/chat`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message })
-  });
+  const response = await apiPost(
+    `${API_BASE_URL}/sessions/${sessionId}/chat`, 
+    { message }
+  );
   
   if (!response.ok) {
     const error = await response.json().catch(() => ({ detail: 'Failed to send message' }));
@@ -44,7 +44,7 @@ export async function getChatHistory(
   limit?: number
 ): Promise<ChatHistoryResponse> {
   const params = limit ? `?limit=${limit}` : '';
-  const response = await fetch(`${API_BASE_URL}/sessions/${sessionId}/chat${params}`);
+  const response = await apiFetch(`${API_BASE_URL}/sessions/${sessionId}/chat${params}`);
   
   if (!response.ok) {
     throw new Error('Failed to fetch chat history');
@@ -54,7 +54,7 @@ export async function getChatHistory(
 }
 
 export async function initChat(sessionId: string): Promise<ChatMessage | null> {
-  const response = await fetch(`${API_BASE_URL}/sessions/${sessionId}/chat/init`, {
+  const response = await apiFetch(`${API_BASE_URL}/sessions/${sessionId}/chat/init`, {
     method: 'POST'
   });
   

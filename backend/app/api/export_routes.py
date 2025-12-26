@@ -5,6 +5,8 @@ from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.database import get_db
+from app.db.models import User
+from app.api.auth import get_current_user
 from app.services.export_service import export_service
 from app.services.session_service import session_service
 from app.utils.logger import logger
@@ -18,13 +20,14 @@ async def export_session(
     session_id: uuid.UUID,
     format: str = Query("md", pattern="^(md|pdf)$", description="Export format: md or pdf"),
     include_chat: bool = Query(True, description="Include chat history in export"),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    """Export session as Markdown or PDF."""
+    """Export session as Markdown or PDF (only if owned by current user)."""
     logger.info(f"[api:export] Exporting session {session_id} as {format}")
     
-    # Verify session exists
-    session = await session_service.get_session(db, session_id)
+    # Verify session exists and belongs to user
+    session = await session_service.get_session(db, session_id, user_id=current_user.id)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
     

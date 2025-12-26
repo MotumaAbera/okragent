@@ -1,4 +1,5 @@
 // API service for session management
+import { apiFetch, apiPost, apiDelete, apiPatch } from './apiClient';
 
 const API_BASE_URL = '/api';
 
@@ -60,11 +61,7 @@ export interface CompareResult {
 
 // Session API functions
 export async function createSession(okrText: string): Promise<SessionDetail> {
-  const response = await fetch(`${API_BASE_URL}/sessions`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ okr_text: okrText })
-  });
+  const response = await apiPost(`${API_BASE_URL}/sessions`, { okr_text: okrText });
   
   if (!response.ok) {
     const error = await response.json().catch(() => ({ detail: 'Failed to create session' }));
@@ -85,7 +82,7 @@ export async function listSessions(
   });
   if (status) params.append('status', status);
   
-  const response = await fetch(`${API_BASE_URL}/sessions?${params}`);
+  const response = await apiFetch(`${API_BASE_URL}/sessions?${params}`);
   
   if (!response.ok) {
     throw new Error('Failed to fetch sessions');
@@ -95,7 +92,7 @@ export async function listSessions(
 }
 
 export async function getSession(sessionId: string): Promise<SessionDetail> {
-  const response = await fetch(`${API_BASE_URL}/sessions/${sessionId}`);
+  const response = await apiFetch(`${API_BASE_URL}/sessions/${sessionId}`);
   
   if (!response.ok) {
     if (response.status === 404) {
@@ -108,9 +105,7 @@ export async function getSession(sessionId: string): Promise<SessionDetail> {
 }
 
 export async function deleteSession(sessionId: string): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}/sessions/${sessionId}`, {
-    method: 'DELETE'
-  });
+  const response = await apiDelete(`${API_BASE_URL}/sessions/${sessionId}`);
   
   if (!response.ok) {
     throw new Error('Failed to delete session');
@@ -121,11 +116,7 @@ export async function updateSession(
   sessionId: string, 
   data: { title?: string; status?: string }
 ): Promise<SessionSummary> {
-  const response = await fetch(`${API_BASE_URL}/sessions/${sessionId}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data)
-  });
+  const response = await apiPatch(`${API_BASE_URL}/sessions/${sessionId}`, data);
   
   if (!response.ok) {
     throw new Error('Failed to update session');
@@ -139,11 +130,10 @@ export async function submitOKR(
   sessionId: string, 
   okrText: string
 ): Promise<SubmissionDetail> {
-  const response = await fetch(`${API_BASE_URL}/sessions/${sessionId}/submit`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ okr_text: okrText })
-  });
+  const response = await apiPost(
+    `${API_BASE_URL}/sessions/${sessionId}/submit`, 
+    { okr_text: okrText }
+  );
   
   if (!response.ok) {
     const error = await response.json().catch(() => ({ detail: 'Failed to submit OKR' }));
@@ -157,7 +147,7 @@ export async function getSubmission(
   sessionId: string, 
   version: number
 ): Promise<SubmissionDetail> {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE_URL}/sessions/${sessionId}/submissions/${version}`
   );
   
@@ -169,7 +159,7 @@ export async function getSubmission(
 }
 
 export async function listSubmissions(sessionId: string): Promise<SubmissionSummary[]> {
-  const response = await fetch(`${API_BASE_URL}/sessions/${sessionId}/submissions`);
+  const response = await apiFetch(`${API_BASE_URL}/sessions/${sessionId}/submissions`);
   
   if (!response.ok) {
     throw new Error('Failed to fetch submissions');
@@ -183,7 +173,7 @@ export async function compareVersions(
   v1: number, 
   v2: number
 ): Promise<CompareResult> {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE_URL}/sessions/${sessionId}/compare?v1=${v1}&v2=${v2}`
   );
   

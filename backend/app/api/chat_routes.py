@@ -6,6 +6,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.database import get_db
+from app.db.models import User
+from app.api.auth import get_current_user
 from app.services.chat_service import chat_service
 from app.services.session_service import session_service
 from app.utils.logger import logger
@@ -44,13 +46,14 @@ class ChatHistoryResponse(BaseModel):
 async def send_message(
     session_id: uuid.UUID,
     request: SendMessageRequest,
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    """Send a message and get AI response."""
+    """Send a message and get AI response (only if session owned by current user)."""
     logger.info(f"[api:chat] Sending message for session {session_id}")
     
-    # Verify session exists
-    session = await session_service.get_session(db, session_id)
+    # Verify session exists and belongs to user
+    session = await session_service.get_session(db, session_id, user_id=current_user.id)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
     
@@ -76,11 +79,12 @@ async def send_message(
 async def get_chat_history(
     session_id: uuid.UUID,
     limit: Optional[int] = None,
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    """Get chat history for a session."""
-    # Verify session exists
-    session = await session_service.get_session(db, session_id)
+    """Get chat history for a session (only if owned by current user)."""
+    # Verify session exists and belongs to user
+    session = await session_service.get_session(db, session_id, user_id=current_user.id)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
     
@@ -103,11 +107,12 @@ async def get_chat_history(
 @router.post("/init", response_model=Optional[ChatMessageResponse])
 async def init_chat(
     session_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    """Generate initial AI message if none exists."""
-    # Verify session exists
-    session = await session_service.get_session(db, session_id)
+    """Generate initial AI message if none exists (only if session owned by current user)."""
+    # Verify session exists and belongs to user
+    session = await session_service.get_session(db, session_id, user_id=current_user.id)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
     

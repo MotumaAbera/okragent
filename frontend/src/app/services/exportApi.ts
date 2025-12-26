@@ -1,4 +1,5 @@
 // API service for export functionality
+import { apiFetch } from './apiClient';
 
 const API_BASE_URL = '/api';
 
@@ -13,7 +14,7 @@ export async function exportSession(
     include_chat: String(includeChat)
   });
   
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE_URL}/sessions/${sessionId}/export?${params}`
   );
   

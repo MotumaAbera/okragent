@@ -118,6 +118,7 @@ from app.api.ingest_routes import router as ingest_router
 from app.api.session_routes import router as session_router
 from app.api.chat_routes import router as chat_router
 from app.api.export_routes import router as export_router
+from app.api.user_routes import router as user_router
 
 # Main API routes (build, validate, validate/pipeline, etc.)
 app.include_router(api_router, prefix="/api", tags=["api"])
@@ -129,6 +130,8 @@ app.include_router(session_router, prefix="/api", tags=["sessions"])
 app.include_router(chat_router, prefix="/api", tags=["chat"])
 # Export routes
 app.include_router(export_router, prefix="/api", tags=["export"])
+# User management routes
+app.include_router(user_router, prefix="/api", tags=["user"])
 
 
 # Global exception handler
