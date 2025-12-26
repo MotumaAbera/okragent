@@ -153,7 +153,7 @@ class ChatService:
         session_id: uuid.UUID,
         role: str,
         content: str,
-        metadata: Optional[Dict] = None
+        extra_data: Optional[Dict] = None
     ) -> ChatMessage:
         """Save a chat message to the database."""
         message = ChatMessage(
@@ -161,7 +161,7 @@ class ChatService:
             session_id=session_id,
             role=role,
             content=content,
-            metadata=metadata,
+            extra_data=extra_data,
             created_at=datetime.utcnow()
         )
         db.add(message)

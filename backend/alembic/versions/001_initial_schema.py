@@ -66,7 +66,7 @@ def upgrade() -> None:
                   sa.ForeignKey('okr_sessions.id', ondelete='CASCADE'), nullable=False),
         sa.Column('role', sa.String(20), nullable=False),
         sa.Column('content', sa.Text(), nullable=False),
-        sa.Column('metadata', postgresql.JSONB(), nullable=True),
+        sa.Column('extra_data', postgresql.JSONB(), nullable=True),
         sa.Column('created_at', sa.DateTime(), nullable=False, server_default=sa.func.now()),
     )
     op.create_index('idx_messages_session_created', 'chat_messages', ['session_id', 'created_at'])

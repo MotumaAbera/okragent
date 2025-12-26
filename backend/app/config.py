@@ -1,13 +1,14 @@
 """Configuration management for OKR Agent Backend."""
 import os
 from pathlib import Path
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field
 from typing import Optional
 
 # Load environment variables from .env files
 from dotenv import load_dotenv
 
-# Try to load from root .env and backend_python/.env
+# Try to load from root .env and backend/.env
 root_env = Path(__file__).parent.parent.parent / ".env"
 backend_env = Path(__file__).parent.parent / ".env"
 
@@ -19,34 +20,38 @@ load_dotenv()  # Load from current directory
 class Settings(BaseSettings):
     """Application settings loaded from environment variables."""
     
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        case_sensitive=False,
+        extra="ignore"  # Ignore extra fields from .env
+    )
+    
     # Server
-    port: int = int(os.getenv("BACKEND_PORT", os.getenv("PORT", "5004")))
+    port: int = Field(default=5004, alias="BACKEND_PORT")
     
     # OpenAI
-    openai_api_key: str = os.getenv("OPENAI_API_KEY", "")
-    model: str = os.getenv("AI_MODEL", "gpt-4o-mini")
-    temperature: float = float(os.getenv("AI_TEMPERATURE", "0.4"))
-    max_tokens: int = int(os.getenv("AI_MAX_TOKENS", "2048"))
+    openai_api_key: str = Field(default="", alias="OPENAI_API_KEY")
+    model: str = Field(default="gpt-4o-mini", alias="AI_MODEL")
+    temperature: float = Field(default=0.4, alias="AI_TEMPERATURE")
+    max_tokens: int = Field(default=2048, alias="AI_MAX_TOKENS")
     
     # PostgreSQL
-    database_url: str = os.getenv("DATABASE_URL", "")
+    database_url: str = Field(default="", alias="DATABASE_URL")
     
     # Qdrant
-    qdrant_url: str = os.getenv("QDRANT_URL", "")
-    qdrant_api_key: str = os.getenv("QDRANT_API_KEY", os.getenv("QDRANT_API", ""))
-    qdrant_collection: str = os.getenv("QDRANT_COLLECTION", "okr-pipeline-v2")
-    qdrant_ssl_verify: bool = os.getenv("QDRANT_SSL_VERIFY", "true").lower() in ("true", "1", "yes")
+    qdrant_url: str = Field(default="", alias="QDRANT_URL")
+    qdrant_api_key: str = Field(default="", alias="QDRANT_API_KEY")
+    qdrant_collection: str = Field(default="okr-pipeline-v2", alias="QDRANT_COLLECTION")
+    qdrant_ssl_verify: bool = Field(default=True, alias="QDRANT_SSL_VERIFY")
     
     # Chunking
-    chunk_size: int = int(os.getenv("CHUNK_SIZE", "900"))
-    chunk_overlap: int = int(os.getenv("CHUNK_OVERLAP", "150"))
-    chunk_max_size: int = int(os.getenv("CHUNK_MAX_SIZE", "1200"))
-    chunk_min_size: int = int(os.getenv("CHUNK_MIN_SIZE", "250"))
+    chunk_size: int = Field(default=900, alias="CHUNK_SIZE")
+    chunk_overlap: int = Field(default=150, alias="CHUNK_OVERLAP")
+    chunk_max_size: int = Field(default=1200, alias="CHUNK_MAX_SIZE")
+    chunk_min_size: int = Field(default=250, alias="CHUNK_MIN_SIZE")
     
-    class Config:
-        env_file = ".env"
-        case_sensitive = False
+    # Debug
+    debug: bool = Field(default=False, alias="DEBUG")
 
 
 config = Settings()
-
