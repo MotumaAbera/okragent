@@ -5,7 +5,7 @@ import react from '@vitejs/plugin-react'
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
-  const backendPort = env.BACKEND_PORT ?? env.PORT ?? '5004'
+  const backendPort = env.BACKEND_PORT ?? env.PORT ?? '5007'
 
   return {
     plugins: [react(), tailwindcss()],
